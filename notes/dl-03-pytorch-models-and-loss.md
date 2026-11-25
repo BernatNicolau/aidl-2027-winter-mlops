@@ -4,6 +4,16 @@
 
 - `CrossEntropyLoss(logits, target)`: logits are raw scores `[B, n_classes]` (no softmax;
   it is applied inside), target is class indices `[B]` of dtype `long` in `0..n_classes-1`.
+- `CrossEntropyLoss` = `log_softmax` + `NLLLoss` (stable). Do **not** apply softmax before it:
+  no error, but softmax effectively runs twice, gradients are squashed and training stalls
+  (silent bug). Accuracy does not need softmax either: `argmax` of logits equals `argmax` of
+  probabilities. Use `torch.softmax(logits, dim=1)` only when you want probabilities
+  (confidence, thresholds) at inference. Pairing: `BCEWithLogitsLoss` for binary/multi-label
+  takes logits too (sigmoid inside).
+- Argument order is a convention, not a rule: PyTorch losses are `(input, target)` =
+  `loss_fn(logits, y)`; `sklearn.metrics.accuracy_score(y_true, y_pred)` is truth first. Check
+  each signature or use keywords. Wrong order does not always raise (shape/dtype error for the
+  loss, a meaningless number for a metric).
 - A label outside that range gives `IndexError: Target N is out of bounds`.
 - Sanity check: a randomly initialised model should start near `ln(n_classes)`
   (15 classes: about 2.71).
@@ -29,6 +39,19 @@
 - Activations (`ReLU`, `Tanh`) between `Linear` layers give non-linearity; two stacked
   `Linear` layers without one collapse to a single linear map. Do not put one after the
   last layer when the loss expects raw logits / unbounded outputs.
+- **Normalization layers** rescale a layer's output to about zero mean / unit variance, then
+  apply a learnable scale `gamma` and shift `beta` per feature. Why: the input distribution of
+  each layer keeps shifting as earlier weights change; normalizing gives faster, more stable
+  training and tolerates a higher `lr`.
+  - `BatchNorm1d(features)`: statistics per feature over the **batch** (for `[B, features]`;
+    `BatchNorm2d` for conv maps). Train mode uses batch stats and updates running averages;
+    eval mode uses the running averages, so `model.eval()` is mandatory. Needs a decent batch
+    size (a train batch of 1 errors; use `drop_last=True` as a guard). Classic for CNNs.
+  - `LayerNorm(features)`: statistics per **sample** over its features. No batch dependence,
+    same in train and eval; standard in transformers / NLP.
+  - Placement: `Linear -> Norm -> ReLU` is the common order; not on the output layer
+    (logits go straight to the loss). Mainly helps optimisation, only mildly regularises: it
+    does not replace weight decay / dropout against overfitting.
 - Define layers in `__init__` (so `model.parameters()` sees them) and wire them in
   `forward`.
 - An MLP ignores 2D structure and plateaus earlier than a small CNN.

@@ -32,5 +32,12 @@ def get_dataloaders(
     images_path: Path, labels_path: str | Path, batch_size: int = 64, seed=0
 ):
     dataset = MyDataset(images_path, labels_path)
-    dataset_train, dataset_validate, dataset_test = random_split(dataset)
-    data_loader = DataLoader(dataset, batch_size, True)
+    generator = torch.Generator().manual_seed(seed)
+    dataset_train, dataset_validate, dataset_test = random_split(
+        dataset, [0.75, 0.15, 0.1], generator=generator
+    )
+    dl_train = DataLoader(dataset_train, batch_size, True)
+    dl_val = DataLoader(dataset_validate, batch_size, False)
+    dl_test = DataLoader(dataset_test, batch_size, False)
+
+    return dl_train, dl_val, dl_test

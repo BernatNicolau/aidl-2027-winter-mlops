@@ -35,7 +35,25 @@ train_ds, val_ds = torch.utils.data.random_split(
   yields `x` `[B, 1, 64, 64]` float32 and `y` `[B]` long. `len(loader)` = number of batches
   (`ceil(n / batch_size)`); `len(loader.dataset)` = number of samples (needed to weight the
   epoch average).
-- `shuffle=True` for **train** only; validation needs no shuffling.
+- `shuffle=True` for **train** only; val and test need no shuffling. Why: shuffling decorrelates
+  SGD steps, and eval never updates weights; loss/accuracy over the whole set do not depend on
+  order; a fixed order makes runs and hyperparameter trials comparable and keeps predictions
+  aligned with dataset indices (confusion matrix, per-sample errors); it is also slightly
+  cheaper. Eval loaders can use a larger `batch_size` (no backward pass, less memory).
+  `random_split` already shuffled once (seeded) when assigning samples to subsets.
+- **Gotcha: seed the split.** `random_split` without `generator=torch.Generator().manual_seed(seed)`
+  uses the global RNG, so every call gives a different split (verified: train indices differ
+  between two calls). Accepting a `seed` argument and not passing it on is the same bug.
+  Unseeded splits make runs irreproducible and hyperparameter trials incomparable (each gets
+  a different val set). `random_split` also accepts fractions (`[0.75, 0.15, 0.1]`, must sum to 1).
+- How: `random_split(ds, lengths, generator=torch.Generator().manual_seed(seed))`. A local
+  `Generator` is a private RNG (`manual_seed` returns it, so it chains); prefer it over
+  `torch.manual_seed(seed)`, which seeds the global RNG and affects everything else.
+- Do **not** share one global generator imported from `main`: the data module must not import
+  `main` (circular), and a generator is stateful (each draw advances it), so a second call
+  would give a different split. Create the generator inside the function from a `seed`
+  argument; keep a single `seed` in `config` and pass it down.
+- Prefer keywords (`batch_size=..., shuffle=True`) over positional bools in `DataLoader(...)`.
 - `batch_size` is a hyperparameter: put it in `config`, not hardcoded.
 - `num_workers=N` loads batches in parallel processes. Helps when `__getitem__` is slow
   (reading a JPG + a pandas `.iloc` lookup per item); on CPU-only runs an epoch can be

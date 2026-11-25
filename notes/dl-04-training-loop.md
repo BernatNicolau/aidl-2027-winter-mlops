@@ -19,6 +19,53 @@ for x, y in dataloader:
 - Epoch = one full pass over the dataset; step = one batch. Steps per epoch =
   `ceil(n_samples / batch_size)`.
 
+## Structuring the epoch function
+
+- A per-epoch function needs everything the loop uses, passed in as arguments:
+  `train_single_epoch(model, loader, loss_fn, optimizer, device)`. Not just `lr`.
+- Create the **optimizer and loss once** (in `train_model`), not inside the epoch function:
+  re-creating the optimizer each epoch resets its state (momentum, Adam moments).
+- Start with `model.train()`; return the epoch's mean loss (and accuracy) so the caller can
+  log it. Weight by batch size: `total += loss.item() * x.size(0)`, then
+  `/ len(loader.dataset)`.
+- Mode switches: `model.train()` at the start of the train function and `model.eval()` at the
+  start of the eval function (dropout / batch norm behave differently). No visible effect on
+  a plain MLP, but omitting them is a latent bug. Eval also needs `torch.no_grad()` (or
+  `@torch.no_grad()`): without it autograd builds a graph per batch (wasted memory/time).
+- Return and log the per-epoch metrics from the caller (one line per epoch: train/val loss
+  and accuracy); a run with no output cannot be judged. Train loss falling while val loss
+  flattens or rises = overfitting.
+- Adam is usually started at `lr=1e-3`; `0.01` works on small problems but is high.
+- No need to return the model: `backward()` and `optimizer.step()` modify its parameters in
+  place and the caller holds a reference to the same object (unlike `x = x.to(device)` for a
+  tensor, which returns a new one).
+- The epoch loss is for monitoring (is it going down, overfitting vs val, divergence, curves,
+  reporting `val_loss` to Ray Tune); backprop only uses each batch's own `loss`. One batch's
+  loss is noisy, the per-epoch average is the standard comparable number.
+- Why `* x.size(0)` then `/ len(loader.dataset)`: `loss_fn` returns the batch **mean**;
+  multiplying gives the batch sum; summing over batches and dividing by the number of
+  **samples** gives the mean loss per sample. Dividing by `len(loader)` (batches) would be
+  wrong. A plain mean of batch means over-weights a small last batch.
+- For `CrossEntropyLoss` over `C` classes, an untrained model starts near `ln(C)` (about
+  2.7 for 15 classes); use this as a sanity check on the first loss.
+- A function body that is only comments is a `SyntaxError`; use `pass` or `...` as a
+  placeholder.
+
+## Hand-written loop vs training frameworks
+
+- PyTorch has no built-in `fit()`; an explicit loop is standard (research, many production
+  scripts). Reuse inside a project comes from a function that takes `model, loader, loss_fn,
+  optimizer, device` as arguments, so it works for any model.
+- Frameworks that own the loop: **PyTorch Lightning** (`training_step` +
+  `configure_optimizers`, `Trainer.fit()` adds device placement, mixed precision,
+  checkpointing, logging, multi-GPU), **Hugging Face `Trainer`** (mostly transformers),
+  Ignite, fastai, Keras. **Accelerate** only abstracts device/distributed and keeps your loop.
+- Hand loop: full control, easy to debug, no dependency; best for unusual training (GANs,
+  RL, custom schedules); you add logging, checkpointing, early stopping yourself.
+  Framework: less boilerplate, built-in extras, but you learn its callbacks and unusual
+  training can fight it.
+- Learn the manual loop first: every framework runs these same five steps inside.
+
 ## Logging the loss
 
 - `loss` is a tensor attached to the graph; use `loss.item()` to get a Python float.
@@ -49,6 +96,32 @@ else:                                    device = torch.device("cpu")
   last decimals between `mps` and `cpu`.
 - `model.to(device)` moves the parameters in place; tensors need `x = x.to(device)`
   (it returns a new tensor).
+- Mental model: a tensor lives in CPU or GPU memory, and an operation needs all inputs on
+  the same device. `device` is just a label. The `DataLoader` builds batches on the **CPU**
+  (JPG decoding and pandas run there), the model's weights are on the GPU, so each batch must
+  be moved before the forward pass: `x, y = x.to(device), y.to(device)` (`y` too, because the
+  loss compares logits and labels). Error if not: `Expected all tensors to be on the same
+  device`.
+- Creating directly on the device is possible: `torch.zeros(3, device=device)`,
+  `nn.Linear(..., device=device)`, `with torch.device(device): model = MyModel()`, or the
+  global `torch.set_default_device(device)` (hides where data lives, less used in project
+  code). `MyModel(...).to(device)` stays the usual line: simple, model-agnostic, cheap for
+  small models. Huge models are built on the device or on `meta` (no memory) to avoid
+  building on the CPU first and copying.
+- Data batches cannot be created on the GPU: they come from disk (JPG decode, pandas,
+  `DataLoader` workers are CPU). GPU decoding (`torchvision.io.decode_jpeg(device="cuda")`)
+  is CUDA-only. For speed on CUDA: `DataLoader(pin_memory=True)` +
+  `x.to(device, non_blocking=True)`; little gain on `mps`.
+- Move per batch, not the whole dataset: a big dataset will not fit in GPU memory.
+- Loss function and optimizer need no `.to()`: the loss runs where its inputs are, the
+  optimizer follows the parameters (create it after `model.to(device)`). Timing: model once
+  before training, data every batch, nothing else.
+- Exception: a loss that stores tensors, e.g. `CrossEntropyLoss(weight=class_weights)` for
+  class imbalance, needs `loss_fn.to(device)` (or the weights built on the device). The
+  optimizer cannot be moved; its state (momentum, Adam moments) is created lazily on the
+  parameters' device at the first `step()`.
+- Debug: print `x.device` and `next(model.parameters()).device`. To log a GPU tensor use
+  `.item()` (Python number); `.numpy()` needs `.cpu()` first.
 
 ## Learning rate and convergence
 

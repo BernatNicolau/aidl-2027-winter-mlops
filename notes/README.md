@@ -26,6 +26,12 @@ the order really matters.
 
 - [dl-05-train-eval-split.md](dl-05-train-eval-split.md): `random_split` with a seed, train vs validation loaders, `eval()` / `no_grad`, weighted averages
 
+- [dl-06-overfitting-and-regularization.md](dl-06-overfitting-and-regularization.md): recognising overfitting, early stopping, weight decay, dropout, val vs test
+
+## MLOps
+
+- [mlops-01-hyperparameter-tuning.md](mlops-01-hyperparameter-tuning.md): Ray Tune search space (`choice`, `loguniform`, `grid_search`), `num_samples`, gotchas
+
 ## Agentic coding
 
 - [agent-01-claude-code-config.md](agent-01-claude-code-config.md): `CLAUDE.md` vs memory vs hooks, Stop hook, avoiding loops

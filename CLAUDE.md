@@ -61,6 +61,9 @@ This is a student's fork of a postgraduate Deep Learning course repo (MLOps modu
 - `session-2/data/` (Chinese MNIST from Kaggle) is git-ignored. Download command is in
   `notes/session-2.md`.
 - The type checker is intentionally disabled.
+- The repo path contains spaces (`Deep Learning Postgraduate`), which breaks Ray workers
+  (trials stay PENDING). Until the repo is moved to a space-free path, Ray runs need a
+  space-free symlink to the repo. Details in `notes/dev-01-python-env-and-paths.md`.
 - A `Stop` hook (`.claude/settings.json` + `.claude/hooks/notes-check.sh`) reminds Claude once
   per turn to update the notes (it is what enforces the notes rule above). Do not remove it.
 
@@ -70,5 +73,6 @@ This is a student's fork of a postgraduate Deep Learning course repo (MLOps modu
   as a long tensor, 15 classes).
 - `model.py`: simple MLP with configurable `input_size` / `hidden_size` / `output_size`,
   verified to output `[B, 15]`.
-- To do: `train_single_epoch`, `eval_single_epoch`, `train_model` in `main.py`, then the
+- `get_dataloaders` in `dataset.py`: done and verified (seeded 75/15/10 split, reproducible).
+- To do: call it from `train_model` (add `seed` to config), `train_single_epoch`, `eval_single_epoch`, `train_model` in `main.py`, then the
   hyperparameter search in `main_hyperparam_optimize.py`.

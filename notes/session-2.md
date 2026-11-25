@@ -167,12 +167,92 @@ General rules in [dl-04-training-loop](dl-04-training-loop.md) and
   itself and returns three `DataLoader`s (`tuple[DataLoader, DataLoader, DataLoader]`):
   `train_loader, val_loader, test_loader`; the test loader is only used once at the end. See
   [dev-04-ml-project-structure](dev-04-ml-project-structure.md).
+- First draft of `train_single_epoch(train_loader, lr)` had only comments (a syntax error)
+  and the wrong signature: it needs `model, loader, loss_fn, optimizer, device`; optimizer
+  and `CrossEntropyLoss` are created once in `train_model`. `MyDataset` import became unused
+  (ruff F401) once `get_dataloaders` was used. See
+  [dl-04-training-loop](dl-04-training-loop.md).
+- Questions answered: the model is modified in place (no return needed); the epoch loss is
+  monitoring, averaged per sample (`sum(loss * B) / len(dataset)`), needed later as `val_loss`
+  for Ray. Details in [dl-04-training-loop](dl-04-training-loop.md).
+- Question: is the manual loop standard, and can it be reused? Yes; `train_single_epoch` is
+  already model-agnostic. Lightning / HF Trainer / Accelerate wrap the same loop; we stay
+  manual in this course to learn it. See [dl-04-training-loop](dl-04-training-loop.md).
+- Confusion about `x.to(device)`: batches come from the `DataLoader` on the CPU while the
+  model is on `mps`, so each batch (`x` and `y`) is moved before the forward pass; the model
+  is moved once in place. See [dl-04-training-loop](dl-04-training-loop.md).
+- Device rule for this exercise: `model.to(device)` once, `x`/`y` every batch; `loss_fn` and
+  optimizer are not moved (no stored tensors here). See
+  [dl-04-training-loop](dl-04-training-loop.md).
+- Question: can objects be created directly on the GPU? Yes (`device=` argument,
+  `with torch.device(...)`), but our model stays `.to(device)` (small, simple) and batches
+  start on the CPU because they are read from disk. See
+  [dl-04-training-loop](dl-04-training-loop.md).
+- Question: softmax before `CrossEntropyLoss`? No: pass raw logits to both `loss_fn(logits, y)`
+  and `accuracy(y, logits)`; softmax first is a silent double-softmax bug. See
+  [dl-03-pytorch-models-and-loss](dl-03-pytorch-models-and-loss.md).
+- Argument order in the loop: `loss_fn(logits, y)` and, after the student edited `utils.py`
+  to `accuracy(logits, true_labels)`, `accuracy(logits, y)`. The provided version had the
+  opposite order (`true_labels, logits`): always read the signature before calling.
+  `accuracy` returns a numpy float (`.detach().cpu().numpy().mean()`), so no `.item()` needed.
+- First review of the full `main.py` (3 epochs, `mps`, ~1.1 s/epoch, Adam lr 0.01, batch 64):
+  train loss 1.39 -> 0.25, val acc 0.74 -> 0.81, val loss flattens at ~0.66 while train keeps
+  falling (early overfitting). To fix: `model.train()` / `model.eval()`, `torch.no_grad()` in
+  eval, store and print the per-epoch results in `train_model` (Ray needs `val_loss`). See
+  [dl-04-training-loop](dl-04-training-loop.md) and
+  [dl-05-train-eval-split](dl-05-train-eval-split.md).
+- First 20-epoch run: train loss 0.002 / acc 0.9996 vs val loss 1.00 / acc 0.83 = clear
+  overfitting (val loss was 0.66 at epoch 3). Candidates for the Ray search: `lr`,
+  `hidden_size`, `batch_size`, `weight_decay`; rank by `val_loss`, and keep `epochs` small
+  or report the best val loss. See
+  [dl-06-overfitting-and-regularization](dl-06-overfitting-and-regularization.md).
+- Second 20-epoch run (hidden x4 + weight decay): val loss 1.00 -> 0.63, val acc 0.830 -> 0.827
+  (within noise, ~0.8 points), train loss 0.12. Better calibrated, not more accurate; two
+  changes at once, so ablate. Next: weight decay alone, `AdamW`, dropout, `lr`. See
+  [dl-06-overfitting-and-regularization](dl-06-overfitting-and-regularization.md).
+- Question: batch vs layer normalization and how to add it to `MyModel`: a `BatchNorm1d` or
+  `LayerNorm(hidden_size)` between `Linear` and `ReLU`; BatchNorm makes `model.eval()`
+  mandatory. Candidate extra hyperparameter (`use_norm`) for the search. See
+  [dl-03-pytorch-models-and-loss](dl-03-pytorch-models-and-loss.md).
+- Decision: stay with the MLP until the Ray search is done (the exercise deliverable, and
+  one change at a time keeps results readable); then add a small CNN as an extension and
+  compare on the same test set, once. The MLP's train 99.9% vs val ~83% points at an
+  architecture limit, so a CNN is expected to help. The epoch functions take the model as an
+  argument, so the loop is reused unchanged.
+- `main_hyperparam_optimize.py` (copy of `main.py`'s functions, Ray 2.60): to make the config
+  tunable, replace fixed values with `tune.choice` (`hidden_size`, `batch_size`) and
+  `tune.loguniform` (`lr`, `weight_decay`); keep paths, `seed`, `epochs` fixed. The trainable
+  is unchanged. Last-epoch `val_loss` is a weak objective given the overfitting: return the
+  best epoch's or report per epoch. See
+  [mlops-01-hyperparameter-tuning](mlops-01-hyperparameter-tuning.md).
+- Ray status `5.0/10 CPUs, 0/1 GPUs` does not mean the GPU is unused: it is Ray's resource
+  reservation; the trials still run on `mps` and share it. See
+  [mlops-01-hyperparameter-tuning](mlops-01-hyperparameter-tuning.md).
+- Review of `main_hyperparam_optimize.py` (search space with `choice` / `loguniform` /
+  `uniform`, dropout added to `MyModel`): code is correct (a 2-trial smoke test via a
+  space-free symlink finished in ~7 s), but no real run had ever executed a trial: the repo
+  path contains spaces (`Deep Learning Postgraduate`) and Ray's raylet cannot start workers
+  from it (no `result.json` in `~/ray_results`). Also `"mps": 1` in `resources_per_trial` is
+  an undeclared custom resource (unschedulable); `epochs: 3` too short and last-epoch
+  `val_loss` a weak objective; unused `test_loader` in `main.py` (ruff F841); train/eval
+  functions duplicated from `main.py`. See
+  [mlops-01-hyperparameter-tuning](mlops-01-hyperparameter-tuning.md) and
+  [dev-01-python-env-and-paths](dev-01-python-env-and-paths.md).
 - `train_single_epoch` trains (`model.train()`, five-step loop); `eval_single_epoch` uses
   `model.eval()` + `torch.no_grad()`; both return mean loss and accuracy weighted by batch size.
 - `epochs: 100` is too many for a first test; use 3-5 until the loop works.
 - `__getitem__` reads a JPG and does a pandas `.iloc` per call; `num_workers` speeds up an
   epoch if it is slow.
 
+- `get_dataloaders`: `shuffle=True` for train only. Val/test are not shuffled because eval does
+  not update weights and the metrics do not depend on order; a fixed order keeps Ray trials
+  comparable. Details in [dl-05-train-eval-split](dl-05-train-eval-split.md).
+- Review of the first `get_dataloaders`: sizes 11250/2250/1500 (75/15/10), batch `[64,1,64,64]`
+  float32 and labels `[64]` long 0..14, all correct. Bug: `seed` argument was never passed to
+  `random_split`, so the split changed on every call. Fix: `generator=torch.Generator().manual_seed(seed)`.
+  Also: keyword args in `DataLoader`, return type annotation. Local `torch.Generator` is
+  preferred over the global `torch.manual_seed` (see dl-05). The generator is created inside
+  `get_dataloaders` from `seed`, not shared from `main`; `seed` lives in `config`.
 - Order: split the dataset first (`random_split` -> `Subset`s), then one `DataLoader` per
   subset; never split a loader (leakage, and shuffle differs per split).
 - Imports in `dataset.py`: `import torch` (for `torch.tensor`, `torch.long`, `torch.Generator`)
@@ -213,6 +293,8 @@ General rules in [dl-04-training-loop](dl-04-training-loop.md) and
 ## 5. Status
 
 - [x] `dataset.py`
+- [x] `get_dataloaders` in `dataset.py` (verified: seeded split 11250/2250/1500, identical
+  indices across calls, batch `[64,1,64,64]` float32 / `[64]` long)
 - [x] `model.py`
 - [ ] `train_single_epoch`, `eval_single_epoch`, `train_model` in `main.py`
 - [ ] hyperparameter search in `main_hyperparam_optimize.py`

@@ -54,3 +54,8 @@
   constructors and convert with `Path(x)`.
 - Prefer passing paths in from the caller (e.g. via a config dict) instead of
   hardcoding them in modules.
+- **Keep project paths free of spaces.** Many tools build shell commands without quoting the
+  interpreter path; e.g. Ray workers fail to start (`bash: /Users/.../Deep: No such file or
+  directory`) when `.venv` sits under a folder with spaces. A venv also hardcodes its
+  location, so after moving a project run `rm -rf .venv && uv sync`. A symlink without spaces
+  is a workaround. See [mlops-01-hyperparameter-tuning](mlops-01-hyperparameter-tuning.md).
