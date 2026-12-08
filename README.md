@@ -8,6 +8,7 @@ Repository with all the code for the MLOps module of aidl-2027-winter-mlops.
 - [Session 2](session-2/README.md): Train your own model with a custom dataset.
 - [Session 3](session-3/README.md): Train a model remotely on a Google Cloud VM over SSH.
 - [Session 4](session-4/README.md): Build a sentiment analysis web app with Flask and deploy it to Google Cloud Run.
+- [Session 5](session-5/README.md): Build a logging system for training your deep learning models.
 
 ## Troubleshooting
 
