@@ -238,6 +238,15 @@ General rules in [dl-04-training-loop](dl-04-training-loop.md) and
   functions duplicated from `main.py`. See
   [mlops-01-hyperparameter-tuning](mlops-01-hyperparameter-tuning.md) and
   [dev-01-python-env-and-paths](dev-01-python-env-and-paths.md).
+- Question: can `git pull` lose work? Not silently (aborts or conflicts instead); the
+  dangerous commands are `reset --hard` / `restore .` / `clean`. "origin" was meant as the
+  original course repo = `upstream`. After `git fetch upstream`: 6 ahead / 3 behind
+  (`Add session 3`, two README fixes; touches root `README.md` and `session-3/*`, none of
+  which were edited locally), and a dry-run merge was clean. `origin` (own fork): 0 / 0.
+  See [dev-02-git-fork-workflow](dev-02-git-fork-workflow.md).
+- Merging `upstream/main` (session 3 files) opened `vim` for the merge commit message: save
+  with `Esc`, `:wq`; `--no-edit` skips it. See
+  [dev-02-git-fork-workflow](dev-02-git-fork-workflow.md).
 - `train_single_epoch` trains (`model.train()`, five-step loop); `eval_single_epoch` uses
   `model.eval()` + `torch.no_grad()`; both return mean loss and accuracy weighted by batch size.
 - `epochs: 100` is too many for a first test; use 3-5 until the loop works.

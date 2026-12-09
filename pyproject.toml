@@ -4,13 +4,24 @@ version = "0.1.0"
 description = "Course exercises (MLOps module), all sessions in one environment"
 requires-python = ">=3.12"
 dependencies = [
+    # sessions 1-3
     "torch",
     "torchvision",
     "numpy",
     "pandas",
     "pillow",
     "matplotlib",
+    # session 2
     "ray[tune]",
+    # session 4: the app uses @app.before_first_request, removed in Flask 2.3,
+    # and Flask 2.2 breaks with Werkzeug 3
+    "flask>=2.2,<2.3",
+    "werkzeug>=2.2,<3",
+    "gunicorn",
+    # session 5
+    "tensorboard",
+    "wandb",
+    "scikit-learn",
 ]
 
 [dependency-groups]

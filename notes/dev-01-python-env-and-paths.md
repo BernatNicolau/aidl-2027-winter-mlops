@@ -30,6 +30,13 @@
 - `[tool.uv] package = false`: the exercises are scripts, not an installable package.
 - `uv run poe all` runs the tasks defined under `[tool.poe.tasks]` (`ruff check .` then
   `ruff format --check .`); `poe format` applies the formatting.
+- One env for all sessions means one version of each package for all of them. When a course
+  skeleton needs an old API, cap the version in `pyproject.toml` with a comment saying why:
+  session 4's app uses `@app.before_first_request` (removed in Flask 2.3), so the project pins
+  `flask>=2.2,<2.3` and `werkzeug>=2.2,<3` (Flask 2.2 imports a helper Werkzeug 3 removed).
+  Industry practice is the opposite direction: update the code (load the model once at import)
+  and drop the cap. A deploy target keeps its own file: `session-4/app/requirements.txt` is what
+  App Engine/Cloud Run install, independent of `pyproject.toml`.
 - `ruff check` also parses files: placeholder `def f(...)` from the course skeletons are
   reported as `invalid-syntax` until replaced with real parameters.
 
