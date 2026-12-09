@@ -247,6 +247,13 @@ General rules in [dl-04-training-loop](dl-04-training-loop.md) and
 - Merging `upstream/main` (session 3 files) opened `vim` for the merge commit message: save
   with `Esc`, `:wq`; `--no-edit` skips it. See
   [dev-02-git-fork-workflow](dev-02-git-fork-workflow.md).
+- Added docstrings and "why" comments to `dataset.py`, `model.py`, `main.py`,
+  `main_hyperparam_optimize.py` and `utils.py` (code unchanged: ruff format clean, one
+  `mps` epoch still trains, split 11250/2250/1500). They document what was learnt in the
+  code itself: lazy image loading in `__init__`, the `code - 1` label shift, split-then-load,
+  seeded generator, train-only shuffle, per-sample weighted averages, device moves, the
+  optimizer created once, and the Ray trial contract. Practice in
+  [dev-05-comments-and-docstrings](dev-05-comments-and-docstrings.md).
 - `train_single_epoch` trains (`model.train()`, five-step loop); `eval_single_epoch` uses
   `model.eval()` + `torch.no_grad()`; both return mean loss and accuracy weighted by batch size.
 - `epochs: 100` is too many for a first test; use 3-5 until the loop works.

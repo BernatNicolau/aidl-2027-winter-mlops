@@ -42,6 +42,7 @@ the order really matters.
 - [dev-02-git-fork-workflow.md](dev-02-git-fork-workflow.md): fork + upstream, getting new sessions, pushing safely
 - [dev-03-cli-arguments.md](dev-03-cli-arguments.md): `argparse`, configurable scripts
 - [dev-04-ml-project-structure.md](dev-04-ml-project-structure.md): where dataset, loaders, model, train loop and config live; train/val/test
+- [dev-05-comments-and-docstrings.md](dev-05-comments-and-docstrings.md): docstring vs comment, comment the why, document shapes and dtypes
 
 ## Per-session notes
 
