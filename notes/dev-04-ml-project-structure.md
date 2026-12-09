@@ -46,6 +46,26 @@ def get_dataloaders(images_path, labels_path, batch_size=64,
 - Seed the split (`generator=...manual_seed(...)`), and put every tunable value in the config
   so a run can be reproduced and a search tool can vary it.
 
+## Choosing the model from the config (registry / factory)
+
+- Goal: one `train_model(config)` that works for several models. Standard shape: the config
+  holds the model **name as a string** (`"model": "cnn"`) and a small factory in the model
+  module maps names to classes: `MODELS = {"mlp": MyLinearModel, "cnn": MyCNNModel}` and
+  `build_model(name, **kwargs)`.
+- Why a string, not the class object: a config should be plain data (printable, loggable,
+  saved with the experiment results, writable to JSON/YAML or a CLI flag), and a hyperparameter
+  search can sample it (`tune.choice(["mlp", "cnn"])`). Ray calls `train_model(config)` with a
+  single argument, so passing the model as a second parameter does not fit a search (it would
+  need `tune.with_parameters` / `functools.partial`).
+- Models for the same task share a **contract**: same input (`[B, 1, 64, 64]`), same output
+  (`[B, n_classes]` logits) and the same names for the hyperparameters they share
+  (`hidden_size`, `output_size`, `dropout`). Arguments only one model needs
+  (`input_size` for the MLP, `image_size` for the CNN) get defaults and are not passed by
+  `train_model`; if a model really needs its own values, keep them in a nested dict
+  (`config["model_kwargs"]`) and pass `**config["model_kwargs"]`.
+- Pick one place for the choice (the config); do not also pass it as an extra function
+  argument.
+
 ## Exercise vs standard
 
 - Course skeletons are minimal and leave some decisions open (e.g. session 2 does not say where

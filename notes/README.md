@@ -27,10 +27,14 @@ the order really matters.
 - [dl-05-train-eval-split.md](dl-05-train-eval-split.md): `random_split` with a seed, train vs validation loaders, `eval()` / `no_grad`, weighted averages
 
 - [dl-06-overfitting-and-regularization.md](dl-06-overfitting-and-regularization.md): recognising overfitting, early stopping, weight decay, dropout, val vs test
+- [dl-07-cnn.md](dl-07-cnn.md): `Conv2d` (kernel 3, padding 1), `MaxPool2d`, conv blocks, shape trace, flatten size, tuning
+- [dl-08-transfer-learning-and-finetuning.md](dl-08-transfer-learning-and-finetuning.md): pretrained ResNet, new head, grayscale/ImageNet normalization, small `lr`, frozen BatchNorm
 
 ## MLOps
 
 - [mlops-01-hyperparameter-tuning.md](mlops-01-hyperparameter-tuning.md): Ray Tune search space (`choice`, `loguniform`, `grid_search`), `num_samples`, gotchas
+- [mlops-02-model-checkpointing.md](mlops-02-model-checkpointing.md): best-checkpoint saving, `state_dict`, early stopping, test set once
+- [mlops-03-experiment-tracking.md](mlops-03-experiment-tracking.md): TensorBoard (`SummaryWriter`, `add_scalar`, comparing runs), with Ray Tune
 
 ## Agentic coding
 

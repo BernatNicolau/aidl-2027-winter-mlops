@@ -38,6 +38,12 @@ This is a student's fork of a postgraduate Deep Learning course repo (MLOps modu
   After explaining a concept, fixing a bug, or changing the setup, add a short factual
   entry (the rule, why, the gotcha) in the right place in the same turn, avoid duplicates,
   and tell me in one line what you updated.
+- **Comments and docstrings only when I ask.** I will tell you from time to time to
+  update them; do not check or add them on your own after every code change. When asked,
+  follow `notes/dev-05-comments-and-docstrings.md`: docstrings say what it is for plus
+  tensor shapes and dtypes; comments say *why*, not *what*. Comments only: never change
+  behaviour (re-run `ruff format --check` and a quick run if in doubt). Tell me in one
+  line which files got comments.
 - **Teach the industry standard.** The goal is to complete the exercises *and* to know how this
   is done in practice. Base explanations and code review on industry-standard practice
   (project structure, naming, config, train/val/test, reproducibility, tooling). When the
@@ -71,8 +77,17 @@ This is a student's fork of a postgraduate Deep Learning course repo (MLOps modu
 
 - `dataset.py`: done and verified (image float32 `[1,64,64]` in 0..1, label `code - 1`
   as a long tensor, 15 classes).
-- `model.py`: simple MLP with configurable `input_size` / `hidden_size` / `output_size`,
-  verified to output `[B, 15]`.
+- `model.py`: `MyLinearModel` (MLP, ~83% val acc), `MyCNNModel` (3 conv blocks + MLP head;
+  needs `lr` ~1e-3, collapses at 0.01; ~98% val acc with BatchNorm) and `build_model(name, ...)`
+  chosen by `config["model"]` (`"mlp"` / `"cnn"`).
 - `get_dataloaders` in `dataset.py`: done and verified (seeded 75/15/10 split, reproducible).
-- To do: call it from `train_model` (add `seed` to config), `train_single_epoch`, `eval_single_epoch`, `train_model` in `main.py`, then the
-  hyperparameter search in `main_hyperparam_optimize.py`.
+- `main.py`: train/eval epoch functions and `train_model` work for both models, TensorBoard
+  logging added. Not yet: best-checkpoint saving, one final test-set evaluation.
+- `main_hyperparam_optimize.py`: rewritten (imports the loop from `main.py`, `build_model`,
+  per-epoch `tune.report`, CNN `lr` range). Ray needs a repo path without spaces (see Setup
+  facts), so the full search is not run yet.
+- Search done (student's run): best CNN config `lr` 2.5e-3, hidden 256, batch 128, dropout
+  0.31, val acc 98.5%.
+- `main_resnet.py` + `MyResNetModel` (`"resnet"` in `build_model`): pretrained ResNet-18
+  fine-tuning with discriminative lrs (backbone 1e-4 / head 1e-3), own `train_model` that reuses the epoch functions from `main.py`; `main.py` itself is not modified for it.
+- To do: retrain the best config with best-checkpoint saving, evaluate on the test set once.

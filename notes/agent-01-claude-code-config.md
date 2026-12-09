@@ -50,6 +50,23 @@ How a coding agent is steered in a repo. Three mechanisms, from softest to harde
   one plain sentence for the rule and let the hook do the enforcing; less text in the
   context and fewer places to keep in sync.
 
+## Example: "check comments whenever code is saved"
+
+- Tried and reverted: a standing `CLAUDE.md` rule to check comments after every code change.
+  It was dropped because it made Claude touch files on its own (including one the user was
+  editing at that moment); the rule is now "only when I ask" (see
+  `dev-05-comments-and-docstrings.md`). Lesson: a standing instruction that edits files
+  should be limited to what the user wants automated; on-demand is the safe default.
+- A `CLAUDE.md` rule is advisory and only runs while Claude is working: Claude cannot see the
+  editor's saves, so "on every save" would really mean "whenever Claude writes, edits or
+  reviews code".
+- A true "every time a file is saved/edited" trigger is an *event*, so it needs a hook: a
+  `PostToolUse` hook with matcher `Write|Edit` fires after each file Claude edits (not after
+  the user's own editor saves; that would need an editor/pre-commit tool, e.g. `ruff` or a
+  docstring linter such as `pydocstyle` / ruff's `D` rules in a pre-commit hook).
+- Choosing the mechanism: preference for Claude's behaviour -> `CLAUDE.md`; must run on an
+  event -> hook; must run on the user's own saves or commits -> editor task or pre-commit.
+
 ## Rule of thumb
 
 - Preferences and context: `CLAUDE.md`. Things learnt about the user: memory. Anything that

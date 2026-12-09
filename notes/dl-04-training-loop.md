@@ -36,6 +36,13 @@ for x, y in dataloader:
   and accuracy); a run with no output cannot be judged. Train loss falling while val loss
   flattens or rises = overfitting.
 - Adam is usually started at `lr=1e-3`; `0.01` works on small problems but is high.
+- **Diagnosing "not learning":** if the loss sits at `ln(n_classes)` (2.708 for 15 classes)
+  and the accuracy at chance (`1/n_classes`, 6.7%) and neither moves, the model has
+  collapsed to a constant prediction. Most common cause: `lr` too high, which pushes many
+  ReLU units to always output 0 ("dead ReLUs": zero output means zero gradient, so they never
+  recover). Steps: lower `lr` by 10x, check on a tiny subset that the model can overfit it
+  to ~0 loss, then look at initialisation/normalisation. The right `lr` depends on the
+  architecture: session 2's MLP trained at 0.01, the same-optimizer CNN needed 1e-3.
 - No need to return the model: `backward()` and `optimizer.step()` modify its parameters in
   place and the caller holds a reference to the same object (unlike `x = x.to(device)` for a
   tensor, which returns a new one).
@@ -65,7 +72,17 @@ for x, y in dataloader:
   Framework: less boilerplate, built-in extras, but you learn its callbacks and unusual
   training can fight it.
 - Learn the manual loop first: every framework runs these same five steps inside.
-
+- Where Lightning would enter a project like session 2 (what each hand-written piece becomes):
+  `Dataset` / `get_dataloaders` and the `nn.Module` architectures stay unchanged (the module is
+  wrapped in a `LightningModule`); `train_single_epoch` / `eval_single_epoch` become
+  `training_step` / `validation_step` (one batch, no loop, no `.to(device)`, no
+  `zero_grad` / `backward`); the optimizer (and LR scheduler) go in `configure_optimizers`;
+  the epoch loop becomes `Trainer(max_epochs=...).fit(module, train_loader, val_loader)`;
+  device handling is automatic; best-checkpoint saving is the `ModelCheckpoint(monitor=
+  "val_loss", mode="min")` callback, early stopping is `EarlyStopping(monitor="val_loss",
+  patience=N)`, the final test is `trainer.test(..., ckpt_path="best",
+  dataloaders=test_loader)`. Ray Tune has a Lightning callback to report `val_loss`. Checkpointing,
+  early stopping and schedulers are where a framework saves the most code.
 ## Logging the loss
 
 - `loss` is a tensor attached to the graph; use `loss.item()` to get a Python float.

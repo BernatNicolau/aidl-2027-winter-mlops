@@ -254,6 +254,63 @@ General rules in [dl-04-training-loop](dl-04-training-loop.md) and
   seeded generator, train-only shuffle, per-sample weighted averages, device moves, the
   optimizer created once, and the Ray trial contract. Practice in
   [dev-05-comments-and-docstrings](dev-05-comments-and-docstrings.md).
+- Setup change: a standing "check comments after every code change" rule was added to
+  `CLAUDE.md` and then replaced: comments and docstrings are now updated only when asked.
+  A real on-save trigger would need a hook or pre-commit. See
+  [agent-01-claude-code-config](agent-01-claude-code-config.md).
+- CNN extension started in `model.py`: `MyModel` was renamed `MyLinearModel` and a second
+  class (still a copy of the MLP, name being changed from `MyCNNModel` to `MyCNModel` while
+  editing) was added. The module docstring mentions both models and the second class has a
+  "placeholder / TODO: Conv2d -> ReLU -> MaxPool2d blocks + Linear head" docstring; update
+  both if the class gets renamed.
+  Gotcha from the rename: `main.py` was updated but `main_hyperparam_optimize.py` still
+  imports `MyModel`, which no longer exists (`ImportError`). After renaming a public name,
+  search every importer (`grep -rn OldName .`) and re-run each entry point, not only the
+  one being edited.
+- CNN plan (student's design): 3 conv blocks (`Conv2d k=3 p=1 -> ReLU -> MaxPool2d(2)`,
+  channels 1 -> 16 -> 32 -> 64, 64x64 -> 8x8), flatten to `64*8*8 = 4096`, then a small MLP
+  head; same constructor arguments so the existing loop and `config` are reused; compare
+  with the MLP baseline on the same split and seed. Concepts and shape trace in
+  [dl-07-cnn](dl-07-cnn.md).
+- Review of the student's first `MyCNNModel`: right structure (3 blocks 1 -> 16 -> 32 -> 64,
+  flatten, MLP head with dropout) but it crashed: `MaxPool2d(3)` gives `[B, 64, 2, 2]`
+  instead of `[B, 64, 8, 8]`, and the head's `in_features` was a float (`math.sqrt(...)/2/2/2`
+  = `8.0`). Also duplicated module registration and a hardcoded `/2/2/2`. Fixes: `MaxPool2d(2)`,
+  integer size (or measure with a dummy forward). Details in [dl-07-cnn](dl-07-cnn.md).
+- Second version of `MyCNNModel`: `MaxPool2d(2)`, `image_size` argument and single
+  registration fixed; still `image_size / 2 / 2 / 2` (float `8.0`) -> same `TypeError`.
+  Verified on a scratch copy that `//` fixes it: features `[4, 64, 8, 8]`, output `[4, 15]`,
+  549,647 params vs 526,351 for the MLP. Next: swap the class in `main.py` and compare with
+  the MLP baseline (val loss ~0.63, acc ~83%) on the same split and seed.
+- `MyCNNModel` now correct (integer division): `[4, 64, 8, 8]` after the conv part, `[4, 15]`
+  output, 549,647 params, gradients reach the first conv layer. Question answered: stacking
+  `Sequential`s is fine; names in `state_dict` are just long paths (`model.0.0.0.weight`).
+  See [dl-07-cnn](dl-07-cnn.md). Next: swap the class in `main.py` and compare with the MLP.
+- Question: reuse `train_model` with several models. The student had `config["model"] =
+  MyCNNModel` (a class) plus `model = MyCNNModel` and `train_model(config, model)` while
+  `train_model` takes one argument (`TypeError`). Both models actually share `hidden_size`,
+  `output_size` and `dropout`; `input_size` / `image_size` differ but have defaults. Standard:
+  model name string in `config` + `MODELS` dict / `build_model` factory in `model.py`, so a
+  Ray search can sample it. See [dev-04-ml-project-structure](dev-04-ml-project-structure.md).
+- First CNN run (`config["model"] = "cnn"`, `lr=0.01`, 40 epochs): stuck at loss 2.709 =
+  `ln(15)` and accuracy ~6.5% = chance. Reproduced on a scratch copy; cause: `lr` too high for
+  the CNN with Adam (dead ReLUs); the MLP tolerated 0.01. With `lr=1e-3` the same CNN reaches
+  val acc 92.5% (8 epochs), with `BatchNorm2d` 98.8%, vs ~83% for the MLP. Table and
+  diagnosis in [dl-07-cnn](dl-07-cnn.md) and [dl-04-training-loop](dl-04-training-loop.md).
+- Re-explained BatchNorm vs LayerNorm with a numeric demo (table of samples x features:
+  BatchNorm normalises columns, LayerNorm rows; `gamma`/`beta`; running stats in eval). For
+  the session-2 CNN: `Conv2d -> BatchNorm2d -> ReLU -> MaxPool2d`. Full explanation in
+  [dl-03-pytorch-models-and-loss](dl-03-pytorch-models-and-loss.md).
+- Question: save the model from epoch 6? CNN run (15 epochs seen): best val loss was epoch
+  12 (0.097, acc 0.972), not 6 (0.117, acc 0.967), and the val curve is noisy (0.117 ->
+  0.173 -> 0.241 -> 0.122), so pick by code: save `state_dict` whenever val loss improves, return
+  the best model, evaluate it on the test set once. Noisy curve: consider an LR scheduler.
+  See [mlops-02-model-checkpointing](mlops-02-model-checkpointing.md).
+- Question: where does TensorBoard enter? In `train_model`: one `SummaryWriter` per run
+  (folder named after model/`lr`), `add_scalar` of train/val loss and val accuracy once per
+  epoch instead of `print`; view with `tensorboard --logdir runs`. In the Ray search, report
+  per epoch to get curves per trial. Verified that `SummaryWriter` writes events in this
+  environment. See [mlops-03-experiment-tracking](mlops-03-experiment-tracking.md).
 - `train_single_epoch` trains (`model.train()`, five-step loop); `eval_single_epoch` uses
   `model.eval()` + `torch.no_grad()`; both return mean loss and accuracy weighted by batch size.
 - `epochs: 100` is too many for a first test; use 3-5 until the loop works.
@@ -312,8 +369,58 @@ General rules in [dl-04-training-loop](dl-04-training-loop.md) and
 - [x] `get_dataloaders` in `dataset.py` (verified: seeded split 11250/2250/1500, identical
   indices across calls, batch `[64,1,64,64]` float32 / `[64]` long)
 - [x] `model.py`
-- [ ] `train_single_epoch`, `eval_single_epoch`, `train_model` in `main.py`
-- [ ] hyperparameter search in `main_hyperparam_optimize.py`
+- [x] `train_single_epoch`, `eval_single_epoch`, `train_model` in `main.py` (MLP and CNN via
+  `build_model`, TensorBoard logging)
+- [x] CNN (`MyCNNModel`) and model choice from `config["model"]`
+- [ ] best-checkpoint saving and one final test-set evaluation
+- [x] `main_hyperparam_optimize.py` rewritten (student asked for it): imports the epoch
+  functions and `device` from `main.py`, `build_model(config["model"], ...)`, per-epoch
+  `tune.report`, CNN `lr` range `loguniform(1e-4, 3e-3)`, 10 trials x 10 epochs, `cpu: 2`
+  per trial, best trial ranked with `scope="all"`. See
+  [mlops-01-hyperparameter-tuning](mlops-01-hyperparameter-tuning.md).
+- Verified the rewritten search as a script through a space-free symlink (3 trials x 2
+  epochs, 19 s): per-epoch metrics reported, best trial printed (val loss 0.156, val acc
+  0.958 after 2 epochs, `lr` 3.8e-4, hidden 256, batch 32, dropout 0.10). A first harness
+  attempt failed only because the test copy had keyword arguments before the positional
+  `train_model` (`SyntaxError: positional argument follows keyword argument`).
+- Question: is session 2 finished, and are block structures searchable? Student's findings: the
+  CNN beats the MLP and works with BatchNorm even without tuning. Status check: the session
+  README only asks for a model trained with hyperparameter tuning via
+  `main_hyperparam_optimize.py`; the student's first attempt from the spaced path
+  (`~/ray_results/train_model_2026-12-09_20-35-53`) created 10 trial folders but no
+  `result.json` / `progress.csv` / events (trials never ran: path with spaces), so the search
+  is still pending. Architecture hyperparameters (depth, widths) can be searched but are
+  usually decided by ablations first, then `lr` etc. are tuned: see
+  [mlops-01-hyperparameter-tuning](mlops-01-hyperparameter-tuning.md).
+- Full Ray search finished (student's run, 10 trials x 10 epochs, CNN): best config
+  `hidden_size=256`, `lr=2.55e-3`, `weight_decay=2.1e-6`, `batch_size=128`, `dropout=0.31`;
+  best val loss 0.0516, best val acc 98.5%. Reading: that equals the hand-picked BatchNorm CNN
+  from earlier (val loss 0.052, acc 98.8% at `lr=1e-3`), and the gap is inside the noise
+  (standard error about 0.26 points on 2250 images): with BatchNorm the model is robust and
+  the search mostly confirms the defaults. The best `lr` is near the top of the range
+  (3e-3) and `batch_size` is the largest option: next time widen the range upwards.
+- ResNet fine-tuning added without touching `main.py` (student's request): `MyResNetModel` in
+  `model.py` + `"resnet"` in the `MODELS` registry, and a new entry point `main_resnet.py`
+  that reuses `main.train_model` with its own config (`lr=3e-4`, 5 epochs). Concepts in
+  [dl-08-transfer-learning-and-finetuning](dl-08-transfer-learning-and-finetuning.md).
+- ResNet-18 fine-tuning verified (4 epochs via the `main_resnet.py` config): val acc 97.5% /
+  99.1% / 98.7% / 95.9% (val loss best 0.038 at epoch 2) vs a random-init copy at 41.9% /
+  70.5% / 84.3% / 83.9%: pretraining mainly buys fast convergence; the final accuracy is
+  within noise of the 98.5-98.8% BatchNorm CNN at 20x the parameters. Table in
+  [dl-08-transfer-learning-and-finetuning](dl-08-transfer-learning-and-finetuning.md).
+- Question: why does the ResNet head's `Linear` start at 512? It must match the backbone's
+  output features (last-stage channels, 512 for ResNet-18/34, 2048 for ResNet-50); now read
+  from `resnet.fc.in_features` in `MyResNetModel` instead of hardcoded. See
+  [dl-08-transfer-learning-and-finetuning](dl-08-transfer-learning-and-finetuning.md).
+- Question: higher `lr` on the head and lower on the backbone? Yes: optimizer parameter
+  groups (discriminative learning rates); needs a custom optimizer, so it belongs in
+  `main_resnet.py`, not `main.py`. Concept in
+  [dl-08-transfer-learning-and-finetuning](dl-08-transfer-learning-and-finetuning.md).
+  Implemented in `main_resnet.py` (own `train_model`, backbone 1e-4 / head 1e-3, best of
+  the 3 tried: 98.9% val acc vs 98.6% with a single lr, and 98% already after epoch 1).
+  Clarified: static lrs per group, not adaptive; schedulers are the separate way to vary lr over time.
+- [x] run the full search; [ ] then retrain the best
+  config with best-checkpoint saving and evaluate the test set once
 
 ## Related general notes
 

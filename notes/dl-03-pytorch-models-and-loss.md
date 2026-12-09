@@ -43,6 +43,23 @@
   apply a learnable scale `gamma` and shift `beta` per feature. Why: the input distribution of
   each layer keeps shifting as earlier weights change; normalizing gives faster, more stable
   training and tolerates a higher `lr`.
+  - Formula: `y = gamma * (x - mean) / sqrt(var + eps) + beta`; `gamma=1, beta=0` at the start
+    (pure standardisation, like `StandardScaler` but inside the network at every layer), then
+    learned, so the layer can undo the normalisation if useful.
+  - Mental model: view the layer output as a table, rows = samples, columns = features.
+    **BatchNorm** takes mean/std down each **column** (over the batch); **LayerNorm** along
+    each **row** (over one sample's features). Demo on `[[1,100,.1],[2,300,.3],[3,200,.2],
+    [4,400,.4]]`: BatchNorm makes every column `[-1.34,-0.45,0.45,1.34]` despite the very
+    different scales; LayerNorm makes each row mean 0 / std 1. `BatchNorm2d` uses, per
+    channel, all samples and all pixel positions (`B*H*W` numbers).
+  - BatchNorm in `train()` uses the batch statistics and updates running averages
+    (`momentum=0.1`: after one batch `running_mean` moves 10% of the way); in `eval()` it uses
+    the running averages, so a prediction does not depend on the rest of the batch. A train
+    batch of 1 raises `Expected more than 1 value per channel`. LayerNorm has no running
+    stats and no train/eval difference.
+  - Cost: only `2 * channels` parameters (`gamma`, `beta`); session 2 CNN +224 params. Effect
+    measured: val acc 92.5% -> 98.8% (see [dl-07-cnn](dl-07-cnn.md)). BatchNorm adds mild
+    regularisation from batch noise.
   - `BatchNorm1d(features)`: statistics per feature over the **batch** (for `[B, features]`;
     `BatchNorm2d` for conv maps). Train mode uses batch stats and updates running averages;
     eval mode uses the running averages, so `model.eval()` is mandatory. Needs a decent batch
